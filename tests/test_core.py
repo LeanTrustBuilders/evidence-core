@@ -521,8 +521,8 @@ class CliTests(unittest.TestCase):
                                       "--new", str(VECTORS / "fixture-b"), "--json"))
         c = out["counts"]
         self.assertEqual((c["body"], c["statement"]), (1, 1))     # double; triple_one
-        # double_zero, double_triple, isDouble_double, double_two
-        self.assertEqual(c["underneath"], 4)
+        # double_zero, double_triple, isDouble_double, double_two, exists_double
+        self.assertEqual(c["underneath"], 5)
         self.assertEqual(c["renamed"], 1)            # triple_three → triple_three'
         self.assertEqual(c["proof"], 2)              # triple_two; Bounded, whose default proof changed
         self.assertEqual(c["default"], 1)            # bump, whose data default changed
