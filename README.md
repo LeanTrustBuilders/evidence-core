@@ -53,7 +53,8 @@ carry's key, held in the record's own store; `Status.carry` is that carry. `brid
 bridges dataset's goals with what proves or refutes each, `bridges.open_goals` the open ones,
 `bridges.verify_carry` checks a carry against the dataset it cites, `bridges.plan` lists the carries a
 bridges dataset justifies for a store's records, and `bridges.roots` what needs a bridge after a
-library's update. Carries are made by a bot (`by.kind` `bot`), the store's `carrier`, and by nothing
+library's update (with `changed="meaning"`, also the upstream declarations whose meaning changed, from
+which a cone reaches what was rewritten deeper than the library's dataset goes). Carries are made by a bot (`by.kind` `bot`), the store's `carrier`, and by nothing
 else.
 
 **Threads.** The records about a declaration read as threads: each review with the comments replying

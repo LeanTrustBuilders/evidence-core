@@ -135,18 +135,28 @@ def is_metaprogram(ds: Dataset, name: str) -> bool:
     return any(d.module.startswith(LEAN_IMPLEMENTATION) for d in ds.closure(name, "meaning", include_self=False))
 
 
-def roots(old: Dataset, new: Dataset, packages: set[str] | None = None, metaprograms: bool = False) -> list[str]:
+def roots(old: Dataset, new: Dataset, packages: set[str] | None = None, metaprograms: bool = False,
+          changed: str = "local") -> list[str]:
     """What needs a bridge after a library's update from ``old`` to ``new`` (two of its datasets): the
     declarations rewritten (local hash changed) in the old meaning closures of the project
     declarations stale underneath, kept to ``packages`` when given (``mathlib``, ``lean4``). A
     declaration removed has nothing to bridge to, and is left out. So are the metaprograms, unless
     ``metaprograms``: what Lean's implementation rewrote under a tactic is no mathematics to carry a
-    review across."""
+    review across.
+
+    With ``changed="meaning"``, also the upstream declarations in those closures whose *meaning* hash
+    changed though they were not rewritten. A library's dataset stops at the upstream declarations it
+    uses directly, so a definition rewritten deeper in a dependency (under `Module`, say) is in no
+    closure, and a cone computed from the rewritten roots reaches it only if another root rests on
+    it. From a root whose meaning changed, the cone descends to whatever was rewritten under it."""
     from .status import changed_underneath
+    if changed not in ("local", "meaning"):
+        raise ValueError(f"changed is `local` or `meaning`, not {changed!r}")
     for k in ("meaning", "local"):
         if old.hasher.get(k) != new.hasher.get(k):
             raise ValueError(f"the two datasets are hashed by different rules ({k}: {old.hasher.get(k)}, "
                              f"{new.hasher.get(k)}): extract the old one again with the current trust-extract")
+    keep = lambda d: packages is None or d.package in packages
     out: set[str] = set()
     for d in old.decls:
         if not d.is_project:
@@ -157,8 +167,13 @@ def roots(old: Dataset, new: Dataset, packages: set[str] | None = None, metaprog
         if not metaprograms and is_metaprogram(old, d.name):
             continue
         for n in changed_underneath(d.name, new, old):
-            if n in new.by_name and (packages is None or old.by_name[n].package in packages):
+            if n in new.by_name and keep(old.by_name[n]):
                 out.add(n)
+        if changed == "meaning":
+            for x in old.closure(d.name, "meaning", include_self=False):
+                y = new.by_name.get(x.name)
+                if not x.is_project and y is not None and y.meaning != x.meaning and keep(x):
+                    out.add(x.name)
     return sorted(out)
 
 

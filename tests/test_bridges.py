@@ -88,11 +88,38 @@ class RestoredTests(unittest.TestCase):
         self.assertTrue(any("not both" in e for e in validate(rec.with_id(dict(c, via=both)))))
 
 
+def tiny(nodes: list[tuple], edges: list[tuple[str, str]]) -> Dataset:
+    """A dataset of ``nodes`` (name, scope, package, meaning, local) and meaning ``edges``, in memory."""
+    from evidence_core.dataset import Decl
+    decls = [Decl(id=i, name=n, module="M", package=p, scope=s, kind="definition", is_prop=False,
+                  meaning=m, content=None, local=loc) for i, (n, s, p, m, loc) in enumerate(nodes)]
+    ids = {d.name: d.id for d in decls}
+    adj: dict[int, list[int]] = {}
+    for a, b in edges:
+        adj.setdefault(ids[a], []).append(ids[b])
+    return Dataset(root=Path("."), meta={"hasher": {"meaning": "ltb-meaning/2", "local": "ltb-local/4"}},
+                   decls=decls, by_name={d.name: d for d in decls}, by_meaning={}, _edges={"meaning": adj})
+
+
 class RootsTests(unittest.TestCase):
     def test_what_needs_a_bridge(self):
         # B rewrites `double`, under `double_zero`, `double_triple`, … (stale underneath)
         self.assertIn(F + "double", br.roots(A, B))
         self.assertEqual(br.roots(A, B, {"lean4"}), [])
+        self.assertEqual(br.roots(A, B, changed="meaning"), br.roots(A, B))  # its upstream did not change
+
+    def test_roots_by_meaning_reach_what_was_rewritten_deeper(self):
+        # `p` uses `Module` directly; Mathlib rewrote something under `Module`, which the library's
+        # dataset does not hold: `Module`'s meaning changed, its local hash did not.
+        old = tiny([("p", "project", "Lib", "p1", "lp"), ("Module", "upstream", "mathlib", "m1", "lm"),
+                    ("Nat", "upstream", "lean4", "n1", "ln")], [("p", "Module"), ("p", "Nat")])
+        new = tiny([("p", "project", "Lib", "p2", "lp"), ("Module", "upstream", "mathlib", "m2", "lm"),
+                    ("Nat", "upstream", "lean4", "n1", "ln")], [("p", "Module"), ("p", "Nat")])
+        self.assertEqual(br.roots(old, new), [])
+        self.assertEqual(br.roots(old, new, changed="meaning"), ["Module"])
+        self.assertEqual(br.roots(old, new, {"lean4"}, changed="meaning"), [])
+        with self.assertRaises(ValueError):
+            br.roots(old, new, changed="content")
 
 
 class CarryTests(unittest.TestCase):

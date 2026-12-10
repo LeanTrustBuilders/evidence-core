@@ -124,7 +124,7 @@ def cmd_open_bridges(args) -> int:
 def cmd_bridge_roots(args) -> int:
     from . import bridges as br
     out = br.roots(Dataset.load(args.old), Dataset.load(args.new), set(args.package) if args.package else None,
-                   metaprograms=args.metaprograms)
+                   metaprograms=args.metaprograms, changed=args.changed)
     if args.out:
         Path(args.out).write_text(json.dumps(out, indent=1) + "\n")
     print("\n".join(out))
@@ -460,6 +460,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--out", help="write them as a JSON list")
     q.add_argument("--metaprograms", action="store_true",
                    help="also what is rewritten under metaprograms (declarations resting on Lean's implementation)")
+    q.add_argument("--changed", choices=("local", "meaning"), default="local",
+                   help="`meaning`: also the upstream declarations whose meaning changed though they were not rewritten")
     q.set_defaults(fn=cmd_bridge_roots)
 
     q = sub.add_parser("merge", help="add a catalogue's dataset to the dataset of the library it is about")
