@@ -117,8 +117,12 @@ def items(body: str) -> list[tuple[list[str], str]]:
     return [(item_names(t), _clean(t)) for t in out]
 
 
-#: An item's head: the declarations it is about, before what it says of them ("`ucb K c`, `ucb'`: …").
-ITEM_HEAD = re.compile(r"^((?:`[^`]+`[\s,]*(?:and|or|;)?[\s,]*)+)(?::|—|–|\s-)\s")
+#: An item's head: the declarations it is about, before what it says of them ("`ucb K c`, `ucb'`: …"). Between two
+#: spans, one run of separators (white space, commas, semicolons, `and`, `or`), which the next span's backquote ends:
+#: written as `[\s,]*(?:and|or|;)?[\s,]*`, the white space between two spans could be split between the two
+#: `[\s,]*` in as many ways as it is long, and an item of many spans with no head took time exponential in their
+#: number (24 spans: 3 s; each one more, twice that).
+ITEM_HEAD = re.compile(r"^((?:`[^`]+`(?:[\s,;]|and\b|or\b)*)+)(?::|—|–|\s-)\s")
 
 
 def item_names(text: str) -> list[str]:

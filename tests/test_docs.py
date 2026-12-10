@@ -176,3 +176,28 @@ class TestItemNames(unittest.TestCase):
         self.assertEqual(item_names("`bar` — the bar"), ["bar"])
         # Without a head, every backquoted name.
         self.assertEqual(item_names("In the namespace `Foo`, along `bar`:"), ["Foo", "bar"])
+
+    def test_many_spans_without_a_head_are_read_at_once(self):
+        # 40 spans and no head: the pattern before 0.20.1 took time exponential in the spans (24: 3 s), this one is
+        # linear. The names are every backquoted name, as for any item without a head.
+        import time
+        from evidence_core.docs import item_names
+        item = " ".join(f"`x{i}`" for i in range(40)) + "  and so on"
+        started = time.time()
+        self.assertEqual(item_names(item), [f"x{i}" for i in range(40)])
+        self.assertLess(time.time() - started, 1)
+
+    def test_heads_as_the_pattern_before_read_them(self):
+        import re
+        from evidence_core import docs
+        before = re.compile(r"^((?:`[^`]+`[\s,]*(?:and|or|;)?[\s,]*)+)(?::|—|–|\s-)\s")
+
+        def names(pattern, text):
+            m = pattern.match(text.strip())
+            if m:
+                return [s.split()[0] for s in re.findall(r"`([^`]+)`", m.group(1)) if s.split()]
+            return docs.BACKTICKED.findall(text)
+        for item in ("`ucb K c`, `ucb'`: the upper confidence bound", "`a` and `b`: two", "`a`; `b` — both",
+                     "`f x` - its value", "`a`, `b`", "no spans here", "`a` is `b`: not a head", "`a`:x",
+                     "`a` or `b`, `c`: three", "`α β`,  `γ`– Greek", "`a` , ; `b`: separators"):
+            self.assertEqual(docs.item_names(item), names(before, item), item)
