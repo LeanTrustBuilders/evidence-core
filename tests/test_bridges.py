@@ -1,8 +1,11 @@
 """Bridges and carries, against the extractor's fixture: `tests/vectors/fixture-bridges` is the dataset
 of a module of version B that rebuilds version A's `double` (`n + n`; B has `2 * n`) with
 `bridge_import`, states the goal `∀ n, OLD.double n = double n`, and proves it with `@[bridge]`;
-`tests/vectors/fixture-restored` is version B with that module, extracted with `--restored`
-(LeanTrustBuilders/extractor, `test/run.sh vectors-dir`).
+`tests/vectors/fixture-restored` is version B with that module, extracted with `--restored`;
+`tests/vectors/fixture-a2` is version A with a class `Doubler` whose law is a field, and
+`tests/vectors/fixture-restored-structure` a version C where `Doubler` repackages it in a class, with
+its bridge (`up-to`), extracted with `--restored` (LeanTrustBuilders/extractor, `test/run.sh
+vectors-dir`).
 
 Run with ``python3 -m unittest discover -s tests``.
 """
@@ -58,7 +61,7 @@ class RestoredTests(unittest.TestCase):
             row = br.restored(RS, F + n)
             self.assertEqual(row["hash"], A.by_name[F + n].meaning)
             self.assertNotEqual(row["hash"], B.by_name[F + n].meaning)
-            self.assertEqual((row["defeq"], [b["of"] for b in row["bridges"]]), (False, [F + "double"]))
+            self.assertEqual((row["relation"], [b["of"] for b in row["bridges"]]), ("eq", [F + "double"]))
         self.assertIsNone(br.restored(RS, F + "triple"))
 
     def test_plan_and_verify(self):
@@ -86,6 +89,47 @@ class RestoredTests(unittest.TestCase):
         self.assertEqual(br.verify_carry(c, t["subject"], RS), [F + "triple rests on no bridged root in the cited dataset"])
         both = dict(RVIA, theorem="x")
         self.assertTrue(any("not both" in e for e in validate(rec.with_id(dict(c, via=both)))))
+
+
+A2 = Dataset.load(VECTORS / "fixture-a2")
+RS2 = Dataset.load(VECTORS / "fixture-restored-structure")
+NS2 = "Fixture.Bridges.FromA2."
+SVIA = {"repo": "test/fixture", "commit": "C", "bridges": [NS2 + "bridge.Fixture.Doubler"]}
+
+
+class StructureTests(unittest.TestCase):
+    """`fixture-restored-structure`: what rests on the class `Doubler`, whose `Prop` field C repackages,
+    has its version A hash with `Doubler` keeping its old hash; its carries are `up-to`, and count by
+    default."""
+
+    def test_the_goal(self):
+        g = br.goals(RS2)[NS2 + "goal.Fixture.Doubler"]
+        self.assertEqual((g.of, g.relation, g.old_hash, g.bridges),
+                         (F + "Doubler", "up-to", A2.by_name[F + "Doubler"].meaning, [NS2 + "bridge.Fixture.Doubler"]))
+        self.assertEqual(RS2.by_name[g.old].meaning, g.old_hash)
+
+    def test_plan_verify_and_count(self):
+        records = [review(n, A2) for n in ("dblTwice", "dblTwice_eq", "natDoubler", "dblOf")]
+        carries = {c["subject"]["name"]: c for c in br.plan(records, RS2, RS2, "test/fixture", BOT, AT)}
+        self.assertEqual(set(carries), {F + "dblTwice", F + "dblTwice_eq", F + "natDoubler"})
+        for r in records[:3]:
+            c = carries[r["subject"]["name"]]
+            self.assertEqual((c["relation"], c["via"]), ("up-to", SVIA))
+            self.assertEqual((validate(c), br.verify_carry(c, r["subject"], RS2)), ([], []))
+        ev = Evidence.resolve(records + list(carries.values()), RS2)
+        [(_, s)] = ev.records_on(F + "dblTwice", "review")
+        self.assertEqual((s.state, s.carry["relation"]), (st.CURRENT, "up-to"))
+        self.assertTrue(ev.counting_accepts(F + "dblTwice", Policy()))
+        self.assertFalse(ev.counting_accepts(F + "dblTwice", Policy(carried=False)))
+        # a match on the structure binds its `Prop` field with its type, in a matcher of its own: it
+        # reads as rewritten, and is not carried
+        [(_, s)] = ev.records_on(F + "dblOf", "review")
+        self.assertEqual((s.state, s.carry), (st.STALE, None))
+
+    def test_the_relation_must_be_the_facets(self):
+        r = review("dblTwice", A2)
+        c = br.carry(r, r["subject"], RS2.by_name[F + "dblTwice"], RS2, SVIA, "eq", BOT, AT)
+        self.assertEqual(br.verify_carry(c, r["subject"], RS2), ["the carry says eq, its bridges give up-to"])
 
 
 def tiny(nodes: list[tuple], edges: list[tuple[str, str]], upstream: bool = True) -> Dataset:

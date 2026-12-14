@@ -1,10 +1,11 @@
 """Bridges and carries.
 
-A **bridge** proves that the old version of a rewritten declaration equals the new one: in a bridges
-repository (mathlib-bridges), TrustAnnotations' ``bridge_import`` rebuilds the old versions as
-``<ns>.OLD.c`` and states a goal ``<ns>.goal.c``, recorded as a ``bridge_goal`` annotation with the
-old meaning hash; a theorem marked ``@[bridge]`` proves a goal, one marked ``@[bridge_refuted]`` its
-negation. The repository's dataset (S2) carries the annotations as facets, and each ``OLD`` copy as a
+A **bridge** proves that the old version of a rewritten declaration equals the new one (relation
+``eq``), or for a structure that the two correspond: the same data fields and equivalent ``Prop``
+fields (``up-to``). In a bridges repository (mathlib-bridges), TrustAnnotations' ``bridge_import``
+rebuilds the old versions as ``<ns>.OLD.c`` and states a goal ``<ns>.goal.c``, recorded as a
+``bridge_goal`` annotation with the old meaning hash and the relation; a theorem marked ``@[bridge]``
+proves a goal, one marked ``@[bridge_refuted]`` its negation. The repository's dataset (S2) carries the annotations as facets, and each ``OLD`` copy as a
 node with its meaning hash.
 
 A **carry** (S3) gives a record a key at the new version, citing the bridges that justify it, in
@@ -15,9 +16,10 @@ one of two forms, each checked against the cited bridges dataset:
   ``OLD`` copy has that hash, so it is the old version itself; the theorem rests on Lean's standard
   axioms only;
 * **restored** (``via.bridges``): the dataset's ``bridge.restored`` facet (trust-extract
-  ``--restored``) gives the declaration, with the roots its bridges prove equal keeping their old
-  hashes, the meaning hash of the key carried: it differs from the version carried only at those
-  roots. The relation is ``defeq`` when every one of them is definitionally equal, else ``eq``.
+  ``--restored``) gives the declaration, with the roots its bridges prove equal or corresponding
+  keeping their old hashes, the meaning hash of the key carried: it differs from the version carried
+  only at those roots. The relation is the facet's, the weakest of the roots': ``up-to`` when one of
+  them is a structure, else ``eq`` when one of them is not definitionally equal, else ``defeq``.
 
 In both, the declaration has, there, the meaning hash of the carry's new key.
 """
@@ -77,7 +79,8 @@ def open_goals(ds: Dataset) -> list[Goal]:
 
 def restored(ds: Dataset, name: str) -> dict | None:
     """The ``bridge.restored`` row of a declaration: its hash with the bridged roots keeping their old
-    hashes, ``defeq``, and the ``bridges`` (``{theorem, of, oldHash, defeq}``) of the roots it rests on."""
+    hashes, the weakest ``relation`` of those roots, and the ``bridges`` (``{theorem, of, oldHash,
+    relation}``) of the roots it rests on."""
     rows = ds.facet("bridge.restored").get(name)
     return rows[0] if rows else None
 
@@ -177,9 +180,8 @@ def _verify_restored(carry: dict, carried: dict, bridges: Dataset) -> list[str]:
     used = sorted(b["theorem"] for b in row.get("bridges", []))
     if sorted(carry["via"]["bridges"]) != used:
         errs.append(f"the carry cites {sorted(carry['via']['bridges'])}, the declaration rests on {used}")
-    relation = "defeq" if row.get("defeq") else "eq"
-    if carry.get("relation") != relation:
-        errs.append(f"the carry says {carry.get('relation')}, its bridges give {relation}")
+    if carry.get("relation") != row.get("relation"):
+        errs.append(f"the carry says {carry.get('relation')}, its bridges give {row.get('relation')}")
     new = bridges.by_name.get(name)
     now = ((carry.get("subject") or {}).get("hashes") or {}).get("meaning")
     if new is None or new.meaning != now:
@@ -224,7 +226,7 @@ def plan(records: list[dict], now: Dataset, bridges: Dataset, repo: str, by: dic
         elif row is not None and row["hash"] == was:
             via = {"repo": repo, "commit": bridges.commit,
                    "bridges": sorted(b["theorem"] for b in row.get("bridges", []))}
-            relation = "defeq" if row.get("defeq") else "eq"
+            relation = row.get("relation", "")
         else:
             continue
         c = carry(r, carried, decl, now, via, relation, by, at)

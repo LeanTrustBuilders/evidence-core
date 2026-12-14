@@ -1,0 +1,2 @@
+{"decl":"Fixture.Bridges.FromA.bridge.Fixture.double","entries":[{"goal":"Fixture.Bridges.FromA.goal.Fixture.double"}]}
+{"decl":"Fixture.Bridges.FromA2.bridge.Fixture.Doubler","entries":[{"goal":"Fixture.Bridges.FromA2.goal.Fixture.Doubler"}]}
