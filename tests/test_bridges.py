@@ -4,8 +4,10 @@ of a module of version B that rebuilds version A's `double` (`n + n`; B has `2 *
 `tests/vectors/fixture-restored` is version B with that module, extracted with `--restored`;
 `tests/vectors/fixture-a2` is version A with a class `Doubler` whose law is a field, and
 `tests/vectors/fixture-restored-structure` a version C where `Doubler` repackages it in a class, with
-its bridge (`up-to`), extracted with `--restored` (LeanTrustBuilders/extractor, `test/run.sh
-vectors-dir`).
+its bridge (`up-to`), extracted with `--restored`; `tests/vectors/fixture-a3` is version A with
+definitions characterized by a property, and `tests/vectors/fixture-characterized` a version C where each is
+rewritten, extracted with `--restored` and `--characterized` fixture-a3 (LeanTrustBuilders/extractor,
+`test/run.sh vectors-dir`).
 
 Run with ``python3 -m unittest discover -s tests``.
 """
@@ -81,12 +83,12 @@ class RestoredTests(unittest.TestCase):
     def test_what_a_restored_carry_must_match(self):
         r = review("double_triple")
         c = br.carry(r, r["subject"], B.by_name[F + "double_triple"], B, RVIA, "defeq", BOT, AT)
-        self.assertEqual(br.verify_carry(c, r["subject"], RS), ["the carry says defeq, its bridges give eq"])
+        self.assertEqual(br.verify_carry(c, r["subject"], RS), ["the carry says defeq, its certificates give eq"])
         c = br.carry(r, r["subject"], B.by_name[F + "double_triple"], B, dict(RVIA, bridges=["x"]), "eq", BOT, AT)
         self.assertIn("the carry cites", br.verify_carry(c, r["subject"], RS)[0])
         t = review("triple")
         c = br.carry(t, t["subject"], B.by_name[F + "triple"], B, RVIA, "eq", BOT, AT)
-        self.assertEqual(br.verify_carry(c, t["subject"], RS), [F + "triple rests on no bridged root in the cited dataset"])
+        self.assertEqual(br.verify_carry(c, t["subject"], RS), [F + "triple rests on no certified root in the cited dataset"])
         both = dict(RVIA, theorem="x")
         self.assertTrue(any("not both" in e for e in validate(rec.with_id(dict(c, via=both)))))
 
@@ -129,7 +131,78 @@ class StructureTests(unittest.TestCase):
     def test_the_relation_must_be_the_facets(self):
         r = review("dblTwice", A2)
         c = br.carry(r, r["subject"], RS2.by_name[F + "dblTwice"], RS2, SVIA, "eq", BOT, AT)
-        self.assertEqual(br.verify_carry(c, r["subject"], RS2), ["the carry says eq, its bridges give up-to"])
+        self.assertEqual(br.verify_carry(c, r["subject"], RS2), ["the carry says eq, its certificates give up-to"])
+
+
+A3 = Dataset.load(VECTORS / "fixture-a3")
+CH = Dataset.load(VECTORS / "fixture-characterized")
+CHAR = "Fixture.Char."
+
+
+class CharacterizationTests(unittest.TestCase):
+    """`fixture-characterized`: definitions rewritten since `fixture-a3` and characterized by the same property
+    in both (`big`; `far`, whose property mentions `big`; `fourfold`, whose property mentions the bridged
+    structure `Doubler`), and definitions that are not (`loop`, `capped`, `other`)."""
+
+    def plan(self, records):
+        return {c["subject"]["name"].removeprefix(CHAR): c for c in br.plan(records, CH, CH, "test/fixture", BOT, AT)}
+
+    def test_plan_verify_and_count(self):
+        records = [review("Char." + n, A3) for n in (
+            "big", "big_le", "useFar", "useFourfold", "useLoop", "useCapped", "useOther", "loop")]
+        carries = self.plan(records)
+        bridge = "Fixture.Bridges.FromA2.bridge.Fixture.Doubler"
+        self.assertEqual({n: (c["relation"], {k: v for k, v in c["via"].items() if k not in ("repo", "commit")})
+                          for n, c in carries.items()}, {
+            "big": ("eq", {"characterizations": [CHAR + "big_iff"]}),
+            "big_le": ("eq", {"characterizations": [CHAR + "big_iff"]}),
+            "useFar": ("eq", {"characterizations": [CHAR + "big_iff", CHAR + "far_iff"]}),
+            "useFourfold": ("up-to", {"bridges": [bridge], "characterizations": [CHAR + "fourfold_iff"]})})
+        ev = Evidence.resolve(records + list(carries.values()), CH)
+        for r in records:
+            name = r["subject"]["name"]
+            c = carries.get(name.removeprefix(CHAR))
+            [(_, s)] = ev.records_on(name, "review")
+            if c is None:
+                self.assertNotEqual(s.state, st.CURRENT)
+                self.assertFalse(ev.counting_accepts(name, Policy()))
+                continue
+            self.assertEqual((validate(c), br.verify_carry(c, r["subject"], CH)), ([], []))
+            self.assertEqual((s.state, s.carry["id"]), (st.CURRENT, c["id"]))
+            # counted by default, like a review carried by a bridge
+            self.assertTrue(ev.counting_accepts(name, Policy()))
+            self.assertFalse(ev.counting_accepts(name, Policy(carried=False)))
+
+    def test_the_certificates_cited_are_the_facets(self):
+        r = review("Char.useFourfold", A3)
+        c = self.plan([r])["useFourfold"]
+        bridges, characterizations = c["via"]["bridges"], c["via"]["characterizations"]
+
+        def carry(relation="up-to", **via):
+            return br.carry(r, r["subject"], CH.by_name[CHAR + "useFourfold"], CH,
+                            {"repo": "test/fixture", "commit": "C", **via}, relation, BOT, AT)
+
+        def errors(**kw):
+            return br.verify_carry(carry(**kw), r["subject"], CH)
+        self.assertEqual(errors(bridges=bridges, characterizations=characterizations), [])
+        self.assertEqual(errors(characterizations=characterizations),
+                         [f"the carry cites the bridges [], the declaration rests on {bridges}"])
+        self.assertEqual(errors(bridges=bridges),
+                         [f"the carry cites the characterizations [], the declaration rests on {characterizations}"])
+        self.assertEqual(errors(relation="eq", bridges=bridges, characterizations=characterizations),
+                         ["the carry says eq, its certificates give up-to"])
+        for via in ({}, {"bridges": []}, {"theorem": "t", "characterizations": characterizations}):
+            self.assertNotEqual(validate(carry(**via)), [], via)
+
+    def test_the_facet_names_the_earlier_version(self):
+        was = {r["of"]: r for rows in A3.facet("characterization.property").values() for r in rows}
+        found = {c["of"]: c for rows in CH.facet("bridge.restored").values() for r in rows for c in r["characterizations"]}
+        self.assertEqual(set(found), {CHAR + n for n in ("big", "far", "fourfold")})
+        for of, c in found.items():
+            self.assertEqual((c["oldHash"], c["property"], c["from"]),
+                             (was[of]["meaning"], was[of]["property"], {"repo": "test/fixture", "commit": "A3"}))
+            self.assertEqual(A3.by_name[of].meaning, c["oldHash"])
+            self.assertNotEqual(CH.by_name[of].meaning, c["oldHash"])
 
 
 def tiny(nodes: list[tuple], edges: list[tuple[str, str]], upstream: bool = True) -> Dataset:

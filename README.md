@@ -48,11 +48,12 @@ rewritten declaration equals the new one, or for a structure that the two have t
 equivalent `Prop` fields, in a bridges repository whose dataset records them (TrustAnnotations'
 `bridge_import`, `@[bridge]`). A carry takes one of two forms. Most records are about declarations
 above the rewritten ones, written the same: the bridges dataset's `bridge.restored` facet
-(trust-extract `--restored`) gives each its meaning hash with the bridged declarations keeping their
-old hashes, and when that is the record's, the record is carried, citing those bridges, with the
-facet's relation: `up-to` through a structure, else `defeq` when all are definitionally equal and
-`eq` otherwise. A record about a
-rewritten declaration itself cites the bridge of its goal. A record has the status of its latest
+(trust-extract `--restored`) gives each its meaning hash with the rewritten declarations certified
+equal keeping their old hashes, and when that is the record's, the record is carried, citing the
+certificates, with the facet's relation: `up-to` through a structure, else `defeq` when all are
+definitionally equal and `eq` otherwise. A certificate is a bridge, or a **characterization**: a theorem,
+proved in both versions with the same property, that the definition is the one object with it. A record
+about a rewritten declaration itself cites the bridge of its goal, or its characterization. A record has the status of its latest
 carry's key, held in the record's own store; `Status.carry` is that carry. `bridges.goals` reads a
 bridges dataset's goals with what proves or refutes each, `bridges.open_goals` the open ones,
 `bridges.verify_carry` checks a carry against the dataset it cites, `bridges.plan` lists the carries a

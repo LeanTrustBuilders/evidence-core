@@ -1,0 +1,9 @@
+{"decl":"Fixture.Char.capped_iff","entries":[{"comment":"","target":"Fixture.Char.capped"}]}
+{"decl":"Fixture.Char.fourfold_iff","entries":[{"comment":"","target":"Fixture.Char.fourfold"}]}
+{"decl":"Fixture.Char.big_iff","entries":[{"comment":"","target":"Fixture.Char.big"}]}
+{"decl":"Fixture.Char.other_iff","entries":[{"comment":"","target":"Fixture.Char.other"}]}
+{"decl":"Fixture.Char.far_iff","entries":[{"comment":"","target":"Fixture.Char.far"}]}
+{"decl":"Fixture.Char.loop_iff","entries":[{"comment":"","target":"Fixture.Char.loop"}]}
+{"decl":"Fixture.IsDouble.unique","entries":[{"comment":"","target":"Fixture.double"}]}
+{"decl":"Fixture.double_triple","entries":[{"comment":"relates it to `triple`","target":"Fixture.double"},{"comment":"","target":"Fixture.triple"}]}
+{"decl":"Fixture.isDouble_double","entries":[{"comment":"","target":"Fixture.double"}]}

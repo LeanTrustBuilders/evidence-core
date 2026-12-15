@@ -33,7 +33,7 @@ class Policy:
     upstream: bool = False
     #: Count reviews from the stores this one imports (S3, "Imported records").
     imported: bool = True
-    #: Count reviews carried to the current version by a bridge (S3, "Carries").
+    #: Count reviews carried to the current version, by a bridge or a characterization (S3, "Carries").
     carried: bool = True
 
 
@@ -251,7 +251,7 @@ class Evidence:
     def why_uncounted(self, name: str, policy: Policy) -> str:
         """Why the current acceptances of an ``uncounted`` declaration do not count: ``agents`` (all by
         AI agents, which the policy does not count), ``authors`` (all by its authors), ``imported``
-        (all from imported stores), ``carried`` (all carried by a bridge), else ``policy``."""
+        (all from imported stores), ``carried`` (all carried), else ``policy``."""
         live = [r for r, s in self.records_on(name, "review")
                 if r.get("verdict") == "accept" and self.in_force(r, s)]
         if live and not policy.imported and all(r.get("id") in self.source for r in live):

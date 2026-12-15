@@ -56,7 +56,7 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(B.commit, "B")
         self.assertEqual(set(A.notions()), {"statement", "meaning", "term", "source"})
         self.assertEqual(A.hasher, {"meaning": "ltb-meaning/2", "local": "ltb-local/4", "content": "ltb-content/1",
-                                    "defaults": "ltb-defaults/1"})
+                                    "defaults": "ltb-defaults/1", "property": "ltb-property/1"})
         self.assertEqual(A.content_hasher, "ltb-content/1")
 
     def test_closure(self):

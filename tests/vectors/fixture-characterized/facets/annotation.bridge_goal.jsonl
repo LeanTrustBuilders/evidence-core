@@ -1,0 +1,2 @@
+{"decl":"Fixture.Bridges.FromA.goal.Fixture.double","entries":[{"from":{"commit":"A","library":"fixture","toolchain":"4.37.0-rc2"},"of":"Fixture.double","old":"Fixture.Bridges.FromA.OLD.Fixture.double","oldHash":"1ffbba53b9bc1967","relation":"eq"}]}
+{"decl":"Fixture.Bridges.FromA2.goal.Fixture.Doubler","entries":[{"from":{"commit":"A","library":"fixture","toolchain":"4.37.0-rc2"},"of":"Fixture.Doubler","old":"Fixture.Bridges.FromA2.OLD.Fixture.Doubler","oldHash":"601eca5daf61940f","relation":"up-to"}]}

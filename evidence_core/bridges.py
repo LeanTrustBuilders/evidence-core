@@ -5,8 +5,13 @@ A **bridge** proves that the old version of a rewritten declaration equals the n
 fields (``up-to``). In a bridges repository (mathlib-bridges), TrustAnnotations' ``bridge_import``
 rebuilds the old versions as ``<ns>.OLD.c`` and states a goal ``<ns>.goal.c``, recorded as a
 ``bridge_goal`` annotation with the old meaning hash and the relation; a theorem marked ``@[bridge]``
-proves a goal, one marked ``@[bridge_refuted]`` its negation. The repository's dataset (S2) carries the annotations as facets, and each ``OLD`` copy as a
-node with its meaning hash.
+proves a goal, one marked ``@[bridge_refuted]`` its negation. The repository's dataset (S2) carries the
+annotations as facets, and each ``OLD`` copy as a node with its meaning hash.
+
+A **characterization** certifies a rewritten definition without its old version: a theorem that says, for
+every argument, that the definition is the one object with a property, proved in both versions with the
+same property (the facet ``characterization.property``, one property hash in both). The two versions are
+then equal. A catalogue (mathlib-catalogue) holds such theorems for a library.
 
 A **carry** (S3) gives a record a key at the new version, citing the bridges that justify it, in
 one of two forms, each checked against the cited bridges dataset:
@@ -15,10 +20,10 @@ one of two forms, each checked against the cited bridges dataset:
   declaration, from the meaning hash of the key carried (the record's, or its latest carry's); the
   ``OLD`` copy has that hash, so it is the old version itself; the theorem rests on Lean's standard
   axioms only;
-* **restored** (``via.bridges``): the dataset's ``bridge.restored`` facet (trust-extract
-  ``--restored``) gives the declaration, with the roots its bridges prove equal or corresponding
-  keeping their old hashes, the meaning hash of the key carried: it differs from the version carried
-  only at those roots. The relation is the facet's, the weakest of the roots': ``up-to`` when one of
+* **restored** (``via.bridges``, ``via.characterizations``): the dataset's ``bridge.restored`` facet
+  (trust-extract ``--restored``) gives the declaration, with the roots that its bridges and its
+  characterizations certify keeping their old hashes, the meaning hash of the key carried: it differs
+  from the version carried only at those roots. The relation is the facet's, the weakest of the roots': ``up-to`` when one of
   them is a structure, else ``eq`` when one of them is not definitionally equal, else ``defeq``.
 
 In both, the declaration has, there, the meaning hash of the carry's new key.
@@ -78,11 +83,18 @@ def open_goals(ds: Dataset) -> list[Goal]:
 
 
 def restored(ds: Dataset, name: str) -> dict | None:
-    """The ``bridge.restored`` row of a declaration: its hash with the bridged roots keeping their old
-    hashes, the weakest ``relation`` of those roots, and the ``bridges`` (``{theorem, of, oldHash,
-    relation}``) of the roots it rests on."""
+    """The ``bridge.restored`` row of a declaration: its hash with the certified roots keeping their old
+    hashes, the weakest ``relation`` of those roots, and the roots it rests on: the ``bridges``
+    (``{theorem, of, oldHash, relation}``) and the ``characterizations`` (with the ``property`` hash and
+    the version it was the same in, ``from``)."""
     rows = ds.facet("bridge.restored").get(name)
     return rows[0] if rows else None
+
+
+def certificates(row: dict) -> dict[str, list[str]]:
+    """The theorems a ``bridge.restored`` row rests on, as a restored carry's ``via`` lists them:
+    ``bridges`` and ``characterizations``, each when there are any."""
+    return {k: sorted(r["theorem"] for r in row[k]) for k in ("bridges", "characterizations") if row.get(k)}
 
 
 def axioms_of(ds: Dataset, name: str) -> tuple[set[str], bool] | None:
@@ -100,7 +112,7 @@ def verify_carry(carry: dict, carried: dict, bridges: Dataset) -> list[str]:
     if (carried.get("hasher") or {}).get("meaning") != bridges.hasher.get("meaning"):
         return [f"the key carried is by hasher {(carried.get('hasher') or {}).get('meaning')}, "
                 f"the bridges dataset by {bridges.hasher.get('meaning')}"]
-    if "bridges" in (carry.get("via") or {}):
+    if "theorem" not in (carry.get("via") or {}):
         return _verify_restored(carry, carried, bridges)
     theorem = (carry.get("via") or {}).get("theorem", "")
     by_bridge = {t: g for g in goals(bridges).values() for t in g.bridges}
@@ -172,16 +184,18 @@ def _verify_restored(carry: dict, carried: dict, bridges: Dataset) -> list[str]:
     name, was = carried.get("name"), (carried.get("hashes") or {}).get("meaning")
     row = restored(bridges, name)
     if row is None:
-        return [f"{name} rests on no bridged root in the cited dataset"]
+        return [f"{name} rests on no certified root in the cited dataset"]
     errs = []
     if row["hash"] != was:
-        errs.append(f"{name}'s hash with its bridged roots restored is {row['hash']}, the key carried has {was}: "
+        errs.append(f"{name}'s hash with its certified roots restored is {row['hash']}, the key carried has {was}: "
                     "something else changed beneath it")
-    used = sorted(b["theorem"] for b in row.get("bridges", []))
-    if sorted(carry["via"]["bridges"]) != used:
-        errs.append(f"the carry cites {sorted(carry['via']['bridges'])}, the declaration rests on {used}")
+    used = certificates(row)
+    for k in ("bridges", "characterizations"):
+        cited = sorted(carry["via"].get(k, []))
+        if cited != used.get(k, []):
+            errs.append(f"the carry cites the {k} {cited}, the declaration rests on {used.get(k, [])}")
     if carry.get("relation") != row.get("relation"):
-        errs.append(f"the carry says {carry.get('relation')}, its bridges give {row.get('relation')}")
+        errs.append(f"the carry says {carry.get('relation')}, its certificates give {row.get('relation')}")
     new = bridges.by_name.get(name)
     now = ((carry.get("subject") or {}).get("hashes") or {}).get("meaning")
     if new is None or new.meaning != now:
@@ -192,7 +206,8 @@ def _verify_restored(carry: dict, carried: dict, bridges: Dataset) -> list[str]:
 def carry(target: dict, carried: dict, decl, dataset: Dataset, via: dict, relation: str, by: dict,
           at: str) -> dict:
     """A carry of the record ``target``, whose key ``carried`` (its subject, or its latest carry's)
-    moves to ``decl`` of ``dataset``, by the bridge ``via`` (``{repo, commit, theorem}``)."""
+    moves to ``decl`` of ``dataset``, by the bridge ``via`` (``{repo, commit, theorem}``), or the bridges
+    and characterizations (``{repo, commit, bridges, characterizations}``)."""
     return rec.with_id({"schema": rec.SCHEMA, "kind": "carry", "target": target["id"],
                         "subject": rec.subject_from_decl(decl, dataset, carried.get("aspect")),
                         "from": {k: carried[k] for k in ("commit", "hashes") if k in carried},
@@ -203,7 +218,8 @@ def plan(records: list[dict], now: Dataset, bridges: Dataset, repo: str, by: dic
     """The carries the bridges dataset ``bridges`` (of the repository ``repo``) justifies for
     ``records`` against ``now``, the library's current dataset: for each record that is not a comment,
     status or carry, whose key (or its latest carry's) is not current in ``now``, a bridge proved for
-    its declaration from its meaning hash, leading to the declaration as it is in ``now``."""
+    its declaration from its meaning hash, or the certificates of the rewritten declarations it rests on,
+    leading to the declaration as it is in ``now``."""
     from .status import classify, CURRENT
     proved = {(g.of, g.old_hash): g for g in goals(bridges).values() if g.bridges}
     latest = latest_carries(records)
@@ -224,8 +240,7 @@ def plan(records: list[dict], now: Dataset, bridges: Dataset, repo: str, by: dic
         if g is not None:
             via, relation = {"repo": repo, "commit": bridges.commit, "theorem": g.bridges[0]}, g.relation
         elif row is not None and row["hash"] == was:
-            via = {"repo": repo, "commit": bridges.commit,
-                   "bridges": sorted(b["theorem"] for b in row.get("bridges", []))}
+            via = {"repo": repo, "commit": bridges.commit, **certificates(row)}
             relation = row.get("relation", "")
         else:
             continue
